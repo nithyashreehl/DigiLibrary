@@ -1,190 +1,143 @@
-# DigiLibrary — Full-Stack College Library Management System
+# DigiLibrary – Digital College Library Management System
 
-> **Campus Digital Library Portal** designed for modern academic libraries. Featuring multi-role access (Student, Librarian, Admin), real-time catalog search, physical shelf location tracking, circulation desk operations, fine ledgers, hold requests, and curriculum-based recommendations.
-
-*Note: This repository is currently named `SmartShelf` and will be renamed to `DigiLibrary` by the team lead.*
+> **Full-Stack Campus Digital Library Portal** featuring role-based authentication (Student, Librarian, Admin), PostgreSQL persistence, Express REST APIs, physical shelf coordinate tracking, transactional circulation desk operations, overdue fine management, automated email reminders, and an Open Educational Resource (OER) E-Book Library.
 
 ---
 
-## 🚀 Live Demo & Deployment
+## 1. Problem Statement
+Traditional college library workflows rely on disconnected spreadsheets or manual registers for tracking book availability, physical shelf locations, student borrowing quotas, overdue fines, and waitlist holds. Students lack real-time visibility into shelf coordinates and digital course materials, while librarians lack automated overdue reminders and transactional inventory consistency.
 
-- **Production URL**: Deployed on [Netlify](https://www.netlify.com/).
-- **Current Architecture**: Interactive Client-Side Prototype powered by React, TypeScript, and Tailwind CSS with local mock data services.
-- **Repository**: [https://github.com/Laas2007/SmartShelf](https://github.com/Laas2007/SmartShelf)
+## 2. Objectives
+- Provide a unified, role-based web portal for **Students**, **Librarians**, and **Administrators**.
+- Maintain transactional consistency between physical book inventory, active loans, and waitlist reservations in PostgreSQL.
+- Help students locate physical books by **Floor, Wing, Rack, Shelf Tier, and Call Number**.
+- Automate overdue fine calculation (₹5.00/day) and 1-day-before email reminders for returns and pending fees.
+- Provide a separate **E-Book Library** for subject-wise online PDF reading with license-based download controls.
 
----
+## 3. Features
+- **Student Portal**: JWT login & registration, catalog search/filtering, physical shelf locator, department-based curriculum recommendations, active loans & due dates, fine payment (full/partial), reservations/waitlists, in-app notifications, and E-Book reader.
+- **Librarian Portal**: Circulation desk (issue/return), student records lookup, waitlist fulfillment/cancellation, fine ledger (collect/waive), and physical shelf lookup.
+- **Admin Portal**: Institutional KPI analytics, catalog & shelf coordinate CRUD, student & librarian account management, floor layout directory, E-Book PDF upload/management, and email reminder trigger/logs.
+- **Automated Email Reminders**: Scheduled `node-cron` + `nodemailer` job sending 1-day-before book return and fine payment reminders with duplicate prevention (`email_reminders` table) and `EMAIL_TEST_MODE`.
+- **E-Book Library**: Separate digital repository categorized by subject (`Data Structures`, `DBMS`, `Computer Networks`, `Operating Systems`, `Software Engineering`, `Programming Languages`, `Mathematics`) with inline PDF reading and permission-controlled downloads.
 
-## ✨ Features by Role
+## 4. Technology Stack
+- **Frontend**: React 18, TypeScript 5.6, Tailwind CSS 3.4, Vite 6.0, Lucide React
+- **Backend**: Node.js, Express.js, TypeScript, Zod validation, Multer, Node-Cron, Nodemailer
+- **Database**: PostgreSQL (`pg` Pool; `pg-mem` supported for local in-memory dev/testing when `USE_IN_MEMORY_PG=true`)
+- **Security**: `bcryptjs` password hashing, `jsonwebtoken` (JWT), `helmet`, `cors`, parameterized SQL queries
 
-### 1. 🎓 Student Portal
-- **Role Authentication**: Sign in using College USN and Library Card ID. Includes multiple pre-configured student accounts to test varied borrowing histories and fine statuses.
-- **Personalized Dashboard**: Displays authenticated student name, USN, Library ID, department, semester, and borrow quota (up to 4 books).
-- **Catalog Search & Filtering**: Instant search across titles, authors, ISBNs, and call numbers. Filter by engineering/science department or toggle "In-Stock Only".
-- **Physical Shelf Locator**: Every book displays exact physical shelf coordinates:
-  - *Floor Number* (e.g., Floor 1, Floor 2, Floor 3)
-  - *Wing / Section* (e.g., North Wing - CSE, East Wing - AI)
-  - *Rack ID* (e.g., Rack CS-02, Rack AI-01)
-  - *Shelf Tier* (e.g., Tier B - Eye Level)
-  - *Library Call Number* (e.g., `QA76.6 .C66 2022`)
-- **My Loans & Due Dates**: Countdown to due dates, overdue alert badges, and simulated return workflows.
-- **Overdue Fines**: Calculates overdue fines at ₹5.00/day for late books, with a "Pay Fine" action that generates a settled payment receipt.
-- **Reservations & Holds**: Waitlist queue tracking with a 3-day pickup reservation window when copies become available.
-- **Curriculum-Based Recommendations**: Recommends relevant syllabus textbooks based on the student's department and unborrowed catalog titles.
-- **Notification Center**: In-app notifications for hold readiness, return deadlines, and fee notices.
-
-### 2. 📚 Librarian Portal
-- **Circulation Desk**:
-  - **Issue Books**: Select student by USN / Library Card ID and issue textbooks with standard 14-day loan terms.
-  - **Return Desk**: One-click return processing to restore available copies back to shelf inventory.
-- **Student Records Directory**: Search student accounts to inspect active checkouts, return history, and borrowing limit status.
-- **Reservations & Waitlists**: Fulfill, monitor, or cancel student hold requests.
-- **Fine Management Desk**: Complete overdue ledger across the student body with options to **Collect Payment** or **Waive Fine**.
-- **Physical Inventory Tracker**: Real-time shelf inventory monitoring.
-
-### 3. 🛡️ Admin Portal
-- **Institutional Analytics**: KPIs for total catalog volume, books currently circulating, overdue return rates, and unsettled fines.
-- **Catalog & Shelf Management**: Add new books, update physical shelf coordinates (Floor, Wing, Rack, Shelf, Call Number), or delete titles.
-- **Student Directory**: Register new student accounts and manage borrowing limits.
-- **Librarian Staff Management**: Track authorized circulation desk staff, shifts, and assigned library zones.
-- **Building & Floor Layouts**: Structural view of floors, wings, rack prefixes, and volume storage capacities.
-
----
-
-## 🛠️ Technology Stack
-
-### Current Implementation (Frontend Prototype)
-- **Framework**: React 18 (`react`, `react-dom`)
-- **Language**: TypeScript 5.6
-- **Styling**: Tailwind CSS 3.4 + PostCSS + Autoprefixer
-- **Build Tool & Dev Server**: Vite 6.0
-- **Icons**: Lucide React (`lucide-react`)
-- **Client Storage Layer**: Browser `localStorage` service (`storageService.ts`) providing persistent CRUD operations across page reloads.
-
-### Planned Architecture (Full-Stack Roadmap)
-- **Backend**: Node.js & Express (`backend/`)
-- **Database**: PostgreSQL (`database/`)
-- **AI Recommendation Service**: Vector search & recommendation pipeline (`ai-service/`)
-
----
-
-## 📂 Project Structure
+## 5. Architecture Diagram
 
 ```text
-SmartShelf/                          # Repository root (to be renamed DigiLibrary)
-├── .gitignore                       # Repository-level ignore rules
-├── netlify.toml                     # Netlify build & SPA routing configuration
-├── README.md                        # Project documentation
-│
-├── frontend/                        # React + TypeScript + Tailwind application
-│   ├── index.html                   # Entry HTML with DigiLibrary title & icon
-│   ├── package.json                 # Dependencies and scripts
-│   ├── vite.config.ts               # Vite configuration
-│   ├── tsconfig.json                # TypeScript project references
-│   ├── tailwind.config.js           # Tailwind theme and brand tokens
-│   └── src/
-│       ├── main.tsx                 # React DOM mount point
-│       ├── App.tsx                  # Root component & role-based routing
-│       ├── index.css                # Global Tailwind styles
-│       ├── types/
-│       │   └── library.ts           # Domain models (Book, Loan, ShelfLocation, User)
-│       ├── data/
-│       │   └── mockData.ts          # Sample academic books, students, staff, locations
-│       ├── services/
-│       │   └── storageService.ts    # Stateful localStorage service & recommendations
-│       └── components/
-│           ├── AuthScreen.tsx       # Multi-role authentication & registration modal
-│           ├── Navbar.tsx           # Navigation bar, notifications, and logout
-│           ├── StudentCatalog.tsx   # Search, filters, recommendations & book cards
-│           ├── BookModal.tsx        # Book details & exact shelf locator drawer
-│           ├── ShelfBadge.tsx       # Visual physical rack & floor indicator
-│           ├── MyLoansView.tsx      # Active checkouts, due dates, and fine payment
-│           ├── ReservationsView.tsx # Hold requests & waitlist status
-│           ├── LibrarianPortal.tsx  # Circulation desk, student lookup, fine ledger
-│           ├── AdminPortal.tsx      # Analytics, book/shelf manager, user directory
-│           └── Toast.tsx            # Action notifications
-│
-├── backend/                         # Node.js + Express backend (scaffold)
-│   └── README.md
-├── database/                        # PostgreSQL schema & migrations (scaffold)
-│   └── README.md
-├── ai-service/                      # AI recommendation engine (scaffold)
-│   └── README.md
-└── documentation/                   # Architecture diagrams & specifications
-    └── README.md
+Student / Librarian / Admin
+            │
+            ▼
+React + TypeScript Frontend (Vite / Netlify)
+            │  REST API (JSON + JWT Bearer)
+            ▼
+Node.js + Express Backend (backend/)
+   ├──► PostgreSQL Database (database/schema.sql)
+   ├──► Email Reminder Service (Nodemailer + node-cron)
+   └──► E-Book Object Storage (Local uploads / S3-compatible)
 ```
 
----
+## 6. Application Flow Diagram
 
-## 💻 Local Development Setup
-
-### Prerequisites
-- **Node.js**: v20+ LTS (Tested on v26.x)
-- **npm**: v10+ (Tested on v11.x)
-
-### Running the Frontend
-1. Navigate to the `frontend/` directory:
-   ```bash
-   cd frontend
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Start the Vite development server:
-   ```bash
-   npm run dev
-   ```
-4. Open [http://localhost:5173](http://localhost:5173) in your browser.
-
-### Building for Production
-```bash
-cd frontend
-npm run build
-```
-This executes `tsc -b` (TypeScript verification) and compiles the production bundle into `frontend/dist/`.
-
----
-
-## 🌐 Netlify Deployment
-
-The project includes a root `netlify.toml` configured for monorepo SPA deployment:
-
-```toml
-[build]
-  base = "frontend"
-  publish = "dist"
-  command = "npm run build"
-
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+```text
+[AuthScreen] ──(POST /api/auth/login or /register)──► [JWT Token + Role Session]
+      │
+      ├──► STUDENT   ──► Catalog / Shelf Locator / E-Books / My Loans & Fines / Reservations
+      ├──► LIBRARIAN ──► Circulation Desk (Issue/Return) / Student Lookup / Waitlists / Fine Ledger / E-Books
+      └──► ADMIN     ──► Analytics / Catalog & Shelf CRUD / Students / Staff / Floor Layout / E-Books
 ```
 
-- **Base Directory**: `frontend`
-- **Build Command**: `npm run build`
-- **Publish Directory**: `frontend/dist`
-- **SPA Rewrite**: Routes all requests to `/index.html` with HTTP 200 to enable client-side navigation.
+## 7. Database Design & Relationship Diagram
 
----
+```text
+users (id PK, role, email UNIQUE, usn UNIQUE, staff_id UNIQUE, admin_id UNIQUE)
+  ├──< loans (id PK, book_id FK -> books.id, student_id FK -> users.id)
+  │      └──< email_reminders (id PK, user_id FK, loan_id FK, UNIQUE(loan_id, reminder_type))
+  ├──< reservations (id PK, book_id FK -> books.id, student_id FK -> users.id)
+  ├──< notifications (id PK, user_id FK -> users.id)
+  └──< ebooks (id PK, uploaded_by FK -> users.id)
 
-## 🔒 Security & Environment Notes
+books (id PK, isbn UNIQUE, total_copies, available_copies, floor, wing, rack, shelf_number, call_number)
+library_locations (id PK, floor, wing, rack_prefix, total_racks, capacity_books)
+```
 
-- This prototype uses simulated client-side authentication for demonstration purposes.
-- No real credentials, private tokens, or secrets are required to run the frontend.
-- When backend integration begins:
-  - Create a `.env` file inside `backend/` using `backend/.env.example`.
-  - Required variables will include: `PORT`, `DATABASE_URL`, `JWT_SECRET`.
-  - Never commit `.env` files to source control (handled by `.gitignore`).
+## 8. Frontend & Backend Architecture
+- `frontend/src/services/apiService.ts`: Centralized REST API client attaching JWT `Authorization: Bearer <token>` headers and handling error responses.
+- `frontend/src/components/`: Preserved role portals (`StudentCatalog`, `MyLoansView`, `ReservationsView`, `LibrarianPortal`, `AdminPortal`, `BookModal`, `ShelfBadge`, `Navbar`, `AuthScreen`) plus `EbookLibraryView`.
+- `backend/src/routes/`: Modular Express routers (`auth`, `books`, `loans`, `reservations`, `users`, `notifications`, `ebooks`, `admin`).
+- `backend/src/services/`: `fineService.ts` (₹5/day calculation), `emailService.ts` (cron + SMTP/test mode), `storageProvider.ts` (PDF object storage abstraction).
 
----
+## 9. REST API Structure
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/health` | Public | Server & DB mode health check |
+| `POST` | `/api/auth/login` | Public | Role-based login returning JWT |
+| `POST` | `/api/auth/register` | Public | Student registration returning JWT |
+| `GET` | `/api/auth/me` | Authenticated | Current user profile |
+| `GET` | `/api/books` | Authenticated | List/search/filter physical books |
+| `POST/PUT/DELETE` | `/api/books/:id` | Admin / Librarian | Manage catalog & shelf coordinates |
+| `POST` | `/api/loans/issue` | Authenticated | Transactional book checkout |
+| `POST` | `/api/loans/:id/return` | Authenticated | Transactional return + fine + waitlist promotion |
+| `POST` | `/api/loans/:id/pay-fine` | Authenticated | Full or partial fine payment |
+| `POST` | `/api/loans/:id/waive-fine` | Librarian / Admin | Waive overdue fine |
+| `GET/POST/DELETE` | `/api/reservations` | Authenticated | Manage book holds & waitlists |
+| `GET/POST/DELETE` | `/api/ebooks` | Authenticated / Admin | Browse, read, upload, delete e-books |
+| `GET` | `/api/ebooks/:id/file` | Authenticated | Stream PDF inline or download if permitted |
+| `GET` | `/api/admin/stats` | Librarian / Admin | Live database KPIs |
+| `GET/POST` | `/api/admin/reminders` | Librarian / Admin | View reminder logs / trigger reminder run |
 
-## 🤝 Team Collaboration
+## 10. Authentication & Security
+- Passwords hashed with `bcryptjs` (10 salt rounds).
+- Stateless JWT authentication (`jsonwebtoken`) with role-based middleware (`requireAuth`, `requireRole`).
+- Parameterized SQL queries (`$1, $2, ...`) prevent SQL injection.
+- `helmet` security headers, strict `cors` origin allowlist, and Zod input validation on all write endpoints.
+- Secrets excluded from Git via `.gitignore` (`.env` never committed; `.env.example` provided).
 
-- **Repository**: [https://github.com/Laas2007/SmartShelf](https://github.com/Laas2007/SmartShelf)
-- **Repository Renaming**:
-  - The repository owner (`Laas2007`) can rename the repository to `DigiLibrary` via **GitHub Repository Settings** -> **General** -> **Repository name**.
-  - GitHub will automatically redirect existing remotes. Collaborators can update their remote URL with:
-    ```bash
-    git remote set-url origin https://github.com/Laas2007/DigiLibrary.git
-    ```
+## 11. AI Tool Usage
+Google Antigravity was used as an AI-assisted development environment for:
+- Inspecting the existing React prototype and designing the PostgreSQL schema.
+- Scaffolding and refactoring modular Express TypeScript routes, services, and Zod validators.
+- Integrating the React frontend with the centralized `apiService.ts` client.
+- Writing integration tests and debugging SQL/TypeScript issues.
+- Generating technical documentation and deployment guides.
+
+*Note: Curriculum-based book recommendations use deterministic SQL/keyword matching against student departments and borrowing history; no external LLM/vector API is called at runtime (vector search remains a planned future enhancement).*
+
+## 12. Setup & Environment Variables
+
+### Backend (`backend/`)
+1. `cd backend`
+2. `npm install`
+3. Copy `backend/.env.example` to `backend/.env` and configure:
+   - `PORT=5000`
+   - `DATABASE_URL=postgresql://user:pass@host:5432/digilibrary` (or `USE_IN_MEMORY_PG=true` for local dev without PostgreSQL)
+   - `JWT_SECRET=<strong-random-secret>`
+   - `CORS_ORIGIN=http://localhost:5173`
+   - `EMAIL_TEST_MODE=true` (set `false` and configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` for real email delivery)
+4. Run `npm run dev` (starts on `http://localhost:5000`).
+
+### Frontend (`frontend/`)
+1. `cd frontend`
+2. `npm install`
+3. Copy `frontend/.env.example` to `frontend/.env` (`VITE_API_URL=/api` in local dev).
+4. Run `npm run dev` (starts on `http://localhost:5173`).
+
+## 13. Testing Instructions & Results
+See [documentation/TESTING.md](documentation/TESTING.md) for the full test matrix.
+- Backend integration tests: `cd backend && npm test` (11/11 passing against in-memory PostgreSQL).
+- Backend build: `cd backend && npm run build` (0 TypeScript errors).
+- Frontend build: `cd frontend && npm run build` (0 TypeScript errors, Vite production bundle built).
+
+## 14. Deployment Instructions
+- **Frontend (Netlify)**: `netlify.toml` is configured (`base = "frontend"`, `publish = "dist"`, `command = "npm run build"`, SPA redirect). Set `VITE_API_URL=https://<your-backend-domain>/api` in Netlify environment variables.
+- **Database (PostgreSQL)**: Provision a managed PostgreSQL database (e.g., Neon, Supabase, or Render Postgres) and copy its `DATABASE_URL`.
+- **Backend (Render / Railway / Fly.io)**: Deploy `backend/` with `npm install && npm run build` and start command `npm start`. Set `DATABASE_URL`, `USE_IN_MEMORY_PG=false`, `JWT_SECRET`, `CORS_ORIGIN=https://<your-site>.netlify.app`, and SMTP credentials.
+
+## 15. Implementation Status & Future Enhancements
+- **Completed**: Full React + TypeScript frontend, Express REST APIs, PostgreSQL schema & transactions, JWT + bcryptjs auth, role-based access control, overdue fines (with partial payment), reservations/waitlists, E-Book library with online PDF reader & download permission enforcement, automated email reminder scheduler (tested in `EMAIL_TEST_MODE`), and integration tests.
+- **Future Enhancements**: Vector-embedding AI book recommendations (`ai-service/`), S3/Cloudflare R2 presigned URL uploads for e-books, and barcode/RFID scanner integration at the circulation desk.

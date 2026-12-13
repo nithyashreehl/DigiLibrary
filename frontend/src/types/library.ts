@@ -41,6 +41,7 @@ export interface Loan {
   daysRemaining: number;
   fineAmount: number;
   finePaid: boolean;
+  finePaidAmount?: number;
 }
 
 export type ReservationStatus = 'WAITING' | 'READY_FOR_PICKUP' | 'EXPIRED' | 'FULFILLED';
@@ -101,6 +102,7 @@ export interface LibraryNotification {
   title: string;
   message: string;
   type: 'info' | 'warning' | 'success';
+  actionTab?: string;
   date: string;
   read: boolean;
 }
@@ -113,4 +115,17 @@ export interface LibraryFloorLocation {
   totalRacks: number;
   capacityBooks: number;
   categoryFocus: string;
+}
+
+export interface Ebook {
+  id: string;
+  title: string;
+  author: string;
+  subject: string;
+  description: string;
+  coverGradient: string;
+  fileUrl: string;
+  isLocalFile?: boolean;
+  licenseType: string;
+  allowDownload: boolean;
 }

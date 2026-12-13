@@ -6,32 +6,27 @@ import {
   UserCheck,
   KeyRound,
   AlertCircle,
-  RotateCcw,
   UserPlus,
   ArrowRight,
   Sparkles,
 } from 'lucide-react';
-import { StudentUser, LibrarianUser, AdminUser, UserRole, AuthSession } from '../types/library';
+import { UserRole, AuthSession } from '../types/library';
 import { SAMPLE_STUDENTS, DEMO_LIBRARIANS, DEMO_ADMIN } from '../data/mockData';
+import { apiService } from '../services/apiService';
 
 interface AuthScreenProps {
-  students: StudentUser[];
-  librarians: LibrarianUser[];
-  admin: AdminUser;
   onLoginSuccess: (session: AuthSession) => void;
-  onRegisterStudent: (data: Omit<StudentUser, 'id'>) => StudentUser;
-  onResetData: () => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
-  students,
-  librarians,
-  admin,
   onLoginSuccess,
-  onRegisterStudent,
-  onResetData,
 }) => {
+  const students = SAMPLE_STUDENTS;
+  const librarians = DEMO_LIBRARIANS;
+  const admin = DEMO_ADMIN;
   const [selectedRole, setSelectedRole] = useState<UserRole>('STUDENT');
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
 
   // Student Tab state
   const [selectedStudentIndex, setSelectedStudentIndex] = useState(0);
@@ -57,6 +52,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [regDept, setRegDept] = useState('Computer Science & Engineering');
   const [regSem, setRegSem] = useState(4);
   const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
 
   // When changing selected student profile
   const handleSelectStudentProfile = (idx: number) => {
@@ -76,64 +72,73 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   };
 
-  const handleStudentSubmit = (e: React.FormEvent) => {
+  const handleStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Find matching student or fall back to selected candidate
-    const matched =
-      students.find(
-        (s) =>
-          s.usn.toLowerCase() === studentUsn.trim().toLowerCase() ||
-          s.libraryId.toLowerCase() === studentLibraryId.trim().toLowerCase()
-      ) || currentStudentCandidate;
-
-    onLoginSuccess({
-      role: 'STUDENT',
-      user: matched,
-    });
+    setAuthError(null);
+    setLoading(true);
+    try {
+      const identifier = studentUsn.trim() || studentLibraryId.trim();
+      const session = await apiService.login('STUDENT', identifier, studentPassword);
+      onLoginSuccess(session);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Student login failed');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleLibrarianSubmit = (e: React.FormEvent) => {
+  const handleLibrarianSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const matched =
-      librarians.find((l) => l.staffId.toLowerCase() === libStaffId.trim().toLowerCase()) ||
-      currentLibCandidate;
-
-    onLoginSuccess({
-      role: 'LIBRARIAN',
-      user: matched,
-    });
+    setAuthError(null);
+    setLoading(true);
+    try {
+      const session = await apiService.login('LIBRARIAN', libStaffId.trim(), libPassword);
+      onLoginSuccess(session);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Librarian login failed');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleAdminSubmit = (e: React.FormEvent) => {
+  const handleAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onLoginSuccess({
-      role: 'ADMIN',
-      user: admin,
-    });
+    setAuthError(null);
+    setLoading(true);
+    try {
+      const session = await apiService.login('ADMIN', adminId.trim(), adminPassword);
+      onLoginSuccess(session);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Admin login failed');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleRegisterSubmit = (e: React.FormEvent) => {
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regName || !regUsn) return;
-
-    const generatedLibId = `LIB-${regDept.slice(0, 2).toUpperCase()}-2026-${Math.floor(100 + Math.random() * 900)}`;
-    const created = onRegisterStudent({
-      name: regName,
-      usn: regUsn.toUpperCase(),
-      libraryId: generatedLibId,
-      department: regDept,
-      semester: Number(regSem),
-      email: regEmail || `${regUsn.toLowerCase()}@bmsce.ac.in`,
-      maxBorrowLimit: 4,
-      avatarColor: 'from-blue-600 to-indigo-600',
-    });
-
-    setShowRegisterModal(false);
-    // Automatically log in as the newly registered student
-    onLoginSuccess({
-      role: 'STUDENT',
-      user: created,
-    });
+    if (!regName || !regUsn || !regEmail) {
+      setAuthError('Full name, USN, and college email are required.');
+      return;
+    }
+    setAuthError(null);
+    setLoading(true);
+    try {
+      const session = await apiService.registerStudent({
+        name: regName.trim(),
+        usn: regUsn.trim().toUpperCase(),
+        email: regEmail.trim(),
+        department: regDept,
+        semester: Number(regSem),
+        password: regPassword || 'demo@student2026',
+      });
+      setShowRegisterModal(false);
+      onLoginSuccess(session);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -142,11 +147,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
 
-      {/* Top Banner: Demo Notice */}
-      <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-300 text-xs py-2.5 px-4 text-center font-medium backdrop-blur-md flex items-center justify-center gap-2">
-        <AlertCircle className="w-4 h-4 flex-shrink-0 text-amber-400" />
+      {/* Top Banner: Full-Stack Auth Notice */}
+      <div className="bg-blue-500/15 border-b border-blue-500/30 text-blue-200 text-xs py-2.5 px-4 text-center font-medium backdrop-blur-md flex items-center justify-center gap-2">
+        <AlertCircle className="w-4 h-4 flex-shrink-0 text-blue-400" />
         <span>
-          <strong>DEMO MODE — Sample Credentials Only:</strong> Predefined role accounts are prefilled below. Simulated authentication for prototype presentation.
+          <strong>JWT & PostgreSQL Authentication:</strong> Seeded demo accounts are prefilled for quick review, or register a new student account.
         </span>
       </div>
 
@@ -207,6 +212,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
 
           <div className="p-6 sm:p-8">
+            {authError && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                <span>{authError}</span>
+              </div>
+            )}
             {/* 1. STUDENT LOGIN TAB */}
             {selectedRole === 'STUDENT' && (
               <div className="space-y-6">
@@ -311,7 +322,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   <div className="pt-2">
                     <button
                       type="submit"
-                      className="w-full py-3 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center gap-2 group"
+                      disabled={loading}
+                      className="w-full py-3 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center gap-2 group disabled:opacity-60"
                     >
                       <span>Continue with Demo Student Account ({currentStudentCandidate.name.split(' ')[0]})</span>
                       <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
@@ -452,25 +464,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
         </div>
 
-        {/* Quick Demo Reset in Auth footer */}
-        <div className="mt-6 text-center">
-          <button
-            onClick={() => {
-              if (window.confirm('Reset all demo data (catalog, loans, reservations, fines) to original prototype state?')) {
-                onResetData();
-              }
-            }}
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 py-1.5 px-3 rounded-lg hover:bg-slate-800 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Demo Data to Initial Prototype State</span>
-          </button>
-        </div>
       </div>
 
       {/* Footer */}
       <footer className="text-center py-4 border-t border-slate-800 text-[11px] text-slate-500">
-        DigiLibrary • Digital College Library Management Prototype • Client Demonstration Mode
+        DigiLibrary • Digital College Library Management System • Express + PostgreSQL + JWT
       </footer>
 
       {/* Registration Modal */}
@@ -536,12 +534,26 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
 
               <div>
-                <label className="text-slate-300 font-semibold block mb-0.5">College Email</label>
+                <label className="text-slate-300 font-semibold block mb-0.5">College Email *</label>
                 <input
                   type="email"
+                  required
                   placeholder="e.g. ananya.cs23@bmsce.ac.in"
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="text-slate-300 font-semibold block mb-0.5">Password * (min 6 chars)</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Create a secure password"
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-white"
                 />
               </div>

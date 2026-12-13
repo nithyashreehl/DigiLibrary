@@ -9,8 +9,10 @@ import {
   ShelfLocation,
   AuthSession,
   LibraryFloorLocation,
+  LibraryNotification,
+  Ebook,
 } from './types/library';
-import { storageService } from './services/storageService';
+import { apiService } from './services/apiService';
 import { AuthScreen } from './components/AuthScreen';
 import { Navbar, StudentTab, LibrarianTab, AdminTab } from './components/Navbar';
 import { StudentCatalog } from './components/StudentCatalog';
@@ -18,54 +20,108 @@ import { MyLoansView } from './components/MyLoansView';
 import { ReservationsView } from './components/ReservationsView';
 import { LibrarianPortal } from './components/LibrarianPortal';
 import { AdminPortal } from './components/AdminPortal';
+import { EbookLibraryView } from './components/EbookLibraryView';
 import { BookModal } from './components/BookModal';
 import { Toast, ToastMessage } from './components/Toast';
 
 export const App: React.FC = () => {
-  // Session State (Null = Show AuthScreen)
-  const [authSession, setAuthSession] = useState<AuthSession | null>(() => storageService.getSession());
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => apiService.getSession());
+  const [isLoadingData, setIsLoadingData] = useState(false);
 
   // Active Tabs for each role
   const [studentTab, setStudentTab] = useState<StudentTab>('CATALOG');
   const [librarianTab, setLibrarianTab] = useState<LibrarianTab>('CIRCULATION');
   const [adminTab, setAdminTab] = useState<AdminTab>('ANALYTICS');
 
-  // Core Data
+  // Core Data from PostgreSQL via Express API
   const [books, setBooks] = useState<Book[]>([]);
+  const [recommendations, setRecommendations] = useState<Book[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [students, setStudents] = useState<StudentUser[]>([]);
   const [librarians, setLibrarians] = useState<LibrarianUser[]>([]);
   const [locations, setLocations] = useState<LibraryFloorLocation[]>([]);
+  const [notifications, setNotifications] = useState<LibraryNotification[]>([]);
+  const [ebooks, setEbooks] = useState<Ebook[]>([]);
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  // Sync state from storage
-  const syncState = useCallback(() => {
-    setBooks(storageService.getBooks());
-    setLoans(storageService.getAllLoans());
-    setReservations(storageService.getAllReservations());
-    setStudents(storageService.getStudents());
-    setLibrarians(storageService.getLibrarians());
-    setLocations(storageService.getLocations());
-  }, []);
-
-  useEffect(() => {
-    syncState();
-  }, [syncState]);
-
-  const showToast = (type: 'success' | 'error' | 'info', message: string) => {
+  const showToast = useCallback((type: 'success' | 'error' | 'info', message: string) => {
     setToast({
       id: String(Date.now()),
       type,
       message,
     });
-  };
+  }, []);
+
+  const syncState = useCallback(async () => {
+    const session = apiService.getSession();
+    if (!session) return;
+
+    setIsLoadingData(true);
+    try {
+      const [booksData, loansData, resData, ebooksData, locData, notifData] = await Promise.all([
+        apiService.getBooks(),
+        apiService.getLoans(),
+        apiService.getReservations(),
+        apiService.getEbooks(),
+        apiService.getLocations(),
+        apiService.getNotifications(),
+      ]);
+
+      setBooks(booksData);
+      setLoans(loansData);
+      setReservations(resData);
+      setEbooks(ebooksData);
+      setLocations(locData);
+      setNotifications(notifData);
+
+      if (session.role === 'STUDENT') {
+        const recs = await apiService.getRecommendations();
+        setRecommendations(recs);
+      }
+
+      if (session.role === 'LIBRARIAN' || session.role === 'ADMIN') {
+        const studData = await apiService.getStudents();
+        setStudents(studData);
+      }
+
+      if (session.role === 'ADMIN') {
+        const libData = await apiService.getLibrarians();
+        setLibrarians(libData);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load library data';
+      if (msg.toLowerCase().includes('expired') || msg.toLowerCase().includes('authentication required')) {
+        apiService.clearAuth();
+        setAuthSession(null);
+      }
+      showToast('error', msg);
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (authSession) {
+      syncState();
+    }
+  }, [authSession, syncState]);
+
+  useEffect(() => {
+    if (!authSession) return;
+    const timer = setInterval(() => {
+      apiService.getNotifications().then(setNotifications).catch(() => {});
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [authSession]);
 
   // Auth Handlers
   const handleLoginSuccess = (session: AuthSession) => {
-    storageService.setSession(session);
     setAuthSession(session);
+    setStudentTab('CATALOG');
+    setLibrarianTab('CIRCULATION');
+    setAdminTab('ANALYTICS');
     showToast(
       'success',
       `Welcome to DigiLibrary, ${session.user.name} (${session.role === 'STUDENT' ? 'Student' : session.role === 'LIBRARIAN' ? 'Librarian' : 'Administrator'})`
@@ -73,168 +129,205 @@ export const App: React.FC = () => {
   };
 
   const handleLogout = () => {
-    storageService.logout();
+    apiService.clearAuth();
     setAuthSession(null);
     setSelectedBook(null);
+    setBooks([]);
+    setLoans([]);
+    setReservations([]);
     showToast('info', 'Logged out successfully. Returned to DigiLibrary sign-in.');
   };
 
-  const handleResetData = () => {
-    storageService.resetAllData();
+  const handleRefreshData = () => {
     syncState();
-    showToast('info', 'DigiLibrary prototype reset to original demonstration dataset.');
+    showToast('info', 'Synchronized latest records from DigiLibrary server.');
   };
 
   // Student Actions
   const currentStudent = authSession?.role === 'STUDENT' ? (authSession.user as StudentUser) : null;
 
-  const handleBorrowBook = (book: Book) => {
+  const handleBorrowBook = async (book: Book) => {
     if (!currentStudent) return;
-    const res = storageService.borrowBook(book.id, currentStudent);
-    if (res.success) {
+    try {
+      const res = await apiService.issueBook(book.id);
       showToast('success', res.message);
-      syncState();
+      await syncState();
       if (selectedBook && selectedBook.id === book.id) {
         setSelectedBook(null);
       }
-    } else {
-      showToast('error', res.message);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not borrow book');
     }
   };
 
-  const handleReserveBook = (book: Book) => {
+  const handleReserveBook = async (book: Book) => {
     if (!currentStudent) return;
-    const res = storageService.reserveBook(book.id, currentStudent);
-    if (res.success) {
+    try {
+      const res = await apiService.reserveBook(book.id);
       showToast('success', res.message);
-      syncState();
+      await syncState();
       if (selectedBook && selectedBook.id === book.id) {
         setSelectedBook(null);
       }
-    } else {
-      showToast('error', res.message);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not reserve book');
     }
   };
 
-  const handleReturnBook = (loanId: string) => {
-    const res = storageService.returnBook(loanId);
-    if (res.success) {
+  const handleReturnBook = async (loanId: string) => {
+    try {
+      const res = await apiService.returnBook(loanId);
       showToast('success', res.message);
-      syncState();
-    } else {
-      showToast('error', res.message);
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not return book');
     }
   };
 
-  const handlePayFine = (loanId: string) => {
-    const res = storageService.payFine(loanId);
-    if (res.success) {
+  const handlePayFine = async (loanId: string) => {
+    try {
+      const res = await apiService.payFine(loanId);
       showToast('success', res.message);
-      syncState();
-    } else {
-      showToast('error', res.message);
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not process fine payment');
     }
   };
 
-  const handleCancelReservation = (resId: string) => {
-    const res = storageService.cancelReservation(resId);
-    showToast('info', res.message);
-    syncState();
+  const handleCancelReservation = async (resId: string) => {
+    try {
+      const res = await apiService.cancelReservation(resId);
+      showToast('info', res.message);
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Could not cancel reservation');
+    }
   };
 
-  const handleMarkNotificationRead = (notifId: string) => {
-    storageService.markNotificationRead(notifId);
-    syncState();
+  const handleMarkNotificationRead = async (notifId: string) => {
+    try {
+      await apiService.markNotificationRead(notifId);
+      setNotifications((prev) => prev.map((n) => (n.id === notifId ? { ...n, read: true } : n)));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await apiService.markAllNotificationsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleNotificationClick = (notif: LibraryNotification) => {
+    if (!notif.actionTab || !authSession) return;
+    if (authSession.role === 'STUDENT') {
+      if (['CATALOG', 'EBOOKS', 'MY_LOANS', 'RESERVATIONS'].includes(notif.actionTab)) {
+        setStudentTab(notif.actionTab as StudentTab);
+      }
+    } else if (authSession.role === 'LIBRARIAN') {
+      if (['CIRCULATION', 'STUDENT_LOOKUP', 'RESERVATIONS', 'FINES', 'CATALOG', 'EBOOKS'].includes(notif.actionTab)) {
+        setLibrarianTab(notif.actionTab as LibrarianTab);
+      }
+    } else if (authSession.role === 'ADMIN') {
+      if (['ANALYTICS', 'CATALOG', 'EBOOKS', 'STUDENTS', 'LIBRARIANS', 'LOCATIONS'].includes(notif.actionTab)) {
+        setAdminTab(notif.actionTab as AdminTab);
+      }
+    }
   };
 
   // Librarian & Admin Actions
-  const handleLibrarianIssue = (bookId: string, studentId: string) => {
-    const targetStudent = students.find((s) => s.id === studentId) || students[0];
-    const res = storageService.borrowBook(bookId, targetStudent);
-    if (res.success) {
+  const handleLibrarianIssue = async (bookId: string, studentId: string) => {
+    try {
+      const res = await apiService.issueBook(bookId, studentId);
       showToast('success', `Issued: ${res.message}`);
-      syncState();
-    } else {
-      showToast('error', res.message);
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Issue failed');
     }
   };
 
-  const handleWaiveFine = (loanId: string) => {
-    const res = storageService.waiveFine(loanId);
-    showToast('info', res.message);
-    syncState();
+  const handleWaiveFine = async (loanId: string) => {
+    try {
+      const res = await apiService.waiveFine(loanId);
+      showToast('info', res.message);
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Waive fine failed');
+    }
   };
 
-  const handleAddNewBook = (newBook: Omit<Book, 'id'>) => {
-    const created = storageService.addBook(newBook);
-    showToast('success', `Added "${created.title}" to catalog.`);
-    syncState();
+  const handleAddNewBook = async (newBook: Omit<Book, 'id'>) => {
+    try {
+      const created = await apiService.addBook(newBook);
+      showToast('success', `Added "${created.title}" to catalog.`);
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Add book failed');
+    }
   };
 
-  const handleUpdateShelf = (bookId: string, shelfLocation: ShelfLocation) => {
-    const updated = storageService.updateShelfLocation(bookId, shelfLocation);
-    if (updated) {
+  const handleUpdateShelf = async (bookId: string, shelfLocation: ShelfLocation) => {
+    try {
+      const updated = await apiService.updateShelfLocation(bookId, shelfLocation);
       showToast('success', `Updated shelf coordinates for "${updated.title}".`);
-      syncState();
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Update shelf failed');
     }
   };
 
-  const handleDeleteBook = (bookId: string) => {
-    storageService.deleteBook(bookId);
-    showToast('info', 'Book removed from catalog.');
-    syncState();
+  const handleDeleteBook = async (bookId: string) => {
+    try {
+      await apiService.deleteBook(bookId);
+      showToast('info', 'Book removed from catalog.');
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Delete book failed');
+    }
   };
 
-  const handleAddStudent = (studentData: Omit<StudentUser, 'id'>) => {
-    const created = storageService.registerStudent(studentData);
-    showToast('success', `Registered ${created.name} (${created.usn}).`);
-    syncState();
+  const handleAddStudent = async (studentData: Omit<StudentUser, 'id'>) => {
+    try {
+      const created = await apiService.addStudent(studentData);
+      showToast('success', `Registered ${created.name} (${created.usn}).`);
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Add student failed');
+    }
   };
 
-  const handleAddLibrarian = (libData: Omit<LibrarianUser, 'id'>) => {
-    const created = storageService.addLibrarian(libData);
-    showToast('success', `Added staff member ${created.name}.`);
-    syncState();
+  const handleAddLibrarian = async (libData: Omit<LibrarianUser, 'id'>) => {
+    try {
+      const created = await apiService.addLibrarian(libData);
+      showToast('success', `Added staff member ${created.name}.`);
+      await syncState();
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Add librarian failed');
+    }
   };
 
-  // If not logged in, render the professional authentication screen
   if (!authSession) {
     return (
       <>
-        <AuthScreen
-          students={students}
-          librarians={librarians}
-          admin={storageService.getAdmin()}
-          onLoginSuccess={handleLoginSuccess}
-          onRegisterStudent={(data) => {
-            const created = storageService.registerStudent(data);
-            syncState();
-            return created;
-          }}
-          onResetData={handleResetData}
-        />
+        <AuthScreen onLoginSuccess={handleLoginSuccess} />
         <Toast toast={toast} onClose={() => setToast(null)} />
       </>
     );
   }
 
-  // Derived student-specific datasets (strictly filtered to active student only)
   const studentLoans = currentStudent ? loans.filter((l) => l.studentId === currentStudent.id) : [];
-  const activeStudentLoans = studentLoans.filter((l) => l.status === 'ACTIVE' || l.status === 'OVERDUE');
+  const activeStudentLoans = studentLoans.filter((l) => l.status === 'ACTIVE' || l.status === 'DUE_SOON' || l.status === 'OVERDUE');
   const hasOverdue = activeStudentLoans.some((l) => l.status === 'OVERDUE');
   const studentReservations = currentStudent
     ? reservations.filter((r) => r.studentId === currentStudent.id)
     : [];
-  const studentNotifications = currentStudent
-    ? storageService.getNotifications(currentStudent.id)
-    : [];
-  const studentRecommendations = currentStudent
-    ? storageService.getRecommendations(currentStudent)
-    : [];
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 selection:bg-blue-100 selection:text-blue-900">
-      {/* Top Navbar */}
       <Navbar
         currentRole={authSession.role}
         currentUser={authSession.user}
@@ -247,14 +340,21 @@ export const App: React.FC = () => {
         activeLoansCount={activeStudentLoans.length}
         hasOverdue={hasOverdue}
         reservationsCount={studentReservations.length}
-        notifications={studentNotifications}
+        notifications={notifications}
         onMarkNotificationRead={handleMarkNotificationRead}
+        onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+        onNotificationClick={handleNotificationClick}
         onLogout={handleLogout}
-        onResetData={handleResetData}
+        onResetData={handleRefreshData}
       />
 
-      {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {isLoadingData && books.length === 0 && (
+          <div className="mb-4 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium">
+            Loading library records from server...
+          </div>
+        )}
+
         {/* 1. STUDENT VIEW */}
         {authSession.role === 'STUDENT' && currentStudent && (
           <div>
@@ -264,10 +364,19 @@ export const App: React.FC = () => {
                 loans={loans}
                 reservations={reservations}
                 student={currentStudent}
-                recommendations={studentRecommendations}
+                recommendations={recommendations}
                 onSelectBook={(book) => setSelectedBook(book)}
                 onBorrowBook={handleBorrowBook}
                 onReserveBook={handleReserveBook}
+              />
+            )}
+
+            {studentTab === 'EBOOKS' && (
+              <EbookLibraryView
+                ebooks={ebooks}
+                userRole="STUDENT"
+                onRefresh={syncState}
+                onToast={showToast}
               />
             )}
 
@@ -292,42 +401,59 @@ export const App: React.FC = () => {
 
         {/* 2. LIBRARIAN VIEW */}
         {authSession.role === 'LIBRARIAN' && (
-          <LibrarianPortal
-            librarian={authSession.user as LibrarianUser}
-            activeTab={librarianTab}
-            books={books}
-            loans={loans}
-            reservations={reservations}
-            students={students}
-            onIssueBook={handleLibrarianIssue}
-            onReturnBook={handleReturnBook}
-            onCollectFine={handlePayFine}
-            onWaiveFine={handleWaiveFine}
-            onCancelReservation={handleCancelReservation}
-          />
+          librarianTab === 'EBOOKS' ? (
+            <EbookLibraryView
+              ebooks={ebooks}
+              userRole="LIBRARIAN"
+              onRefresh={syncState}
+              onToast={showToast}
+            />
+          ) : (
+            <LibrarianPortal
+              librarian={authSession.user as LibrarianUser}
+              activeTab={librarianTab}
+              books={books}
+              loans={loans}
+              reservations={reservations}
+              students={students}
+              onIssueBook={handleLibrarianIssue}
+              onReturnBook={handleReturnBook}
+              onCollectFine={handlePayFine}
+              onWaiveFine={handleWaiveFine}
+              onCancelReservation={handleCancelReservation}
+            />
+          )
         )}
 
         {/* 3. ADMIN VIEW */}
         {authSession.role === 'ADMIN' && (
-          <AdminPortal
-            admin={authSession.user as AdminUser}
-            activeTab={adminTab}
-            books={books}
-            loans={loans}
-            reservations={reservations}
-            students={students}
-            librarians={librarians}
-            locations={locations}
-            onAddNewBook={handleAddNewBook}
-            onUpdateShelf={handleUpdateShelf}
-            onDeleteBook={handleDeleteBook}
-            onAddStudent={handleAddStudent}
-            onAddLibrarian={handleAddLibrarian}
-          />
+          adminTab === 'EBOOKS' ? (
+            <EbookLibraryView
+              ebooks={ebooks}
+              userRole="ADMIN"
+              onRefresh={syncState}
+              onToast={showToast}
+            />
+          ) : (
+            <AdminPortal
+              admin={authSession.user as AdminUser}
+              activeTab={adminTab}
+              books={books}
+              loans={loans}
+              reservations={reservations}
+              students={students}
+              librarians={librarians}
+              locations={locations}
+              onAddNewBook={handleAddNewBook}
+              onUpdateShelf={handleUpdateShelf}
+              onDeleteBook={handleDeleteBook}
+              onAddStudent={handleAddStudent}
+              onAddLibrarian={handleAddLibrarian}
+            />
+          )
         )}
       </main>
 
-      {/* Book Detail Modal */}
       <BookModal
         book={selectedBook}
         onClose={() => setSelectedBook(null)}
@@ -350,10 +476,8 @@ export const App: React.FC = () => {
         )}
       />
 
-      {/* Notification Toast */}
       <Toast toast={toast} onClose={() => setToast(null)} />
 
-      {/* Footer */}
       <footer className="bg-white border-t border-slate-200 mt-12 py-6 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2 font-medium">
@@ -363,9 +487,9 @@ export const App: React.FC = () => {
           </div>
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Interactive Demo Mode (LocalStorage)</span>
+            <span>Full-Stack REST API & PostgreSQL</span>
             <span>•</span>
-            <span>Role-Based Access Control Enabled</span>
+            <span>JWT Role-Based Access Control</span>
           </div>
         </div>
       </footer>

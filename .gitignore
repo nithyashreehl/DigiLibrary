@@ -9,6 +9,10 @@ dist-ssr/
 build/
 *.tsbuildinfo
 
+# Uploaded E-Books (Object Storage)
+backend/uploads/
+uploads/
+
 # Environment and Secrets
 .env
 .env.*
@@ -35,3 +39,4 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+.neon

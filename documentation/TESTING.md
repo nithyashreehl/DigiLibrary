@@ -1,30 +1,76 @@
-# DigiLibrary Testing Report
+# DigiLibrary Testing and Verification
 
-## 1. Automated Backend Integration Tests (`backend/tests/api.test.ts`)
-Executed via `cd backend && npm test` (`tsx --test tests/api.test.ts`).
+This document distinguishes automated checks in the repository from manual checks of the deployed application.
 
-| # | Test Case | Status | Details |
-|---|---|---|---|
-| 1 | Health check (`GET /api/health`) | PASS | Verified `200 OK` and service metadata |
-| 2 | Protected routes without JWT | PASS | Verified `401 Unauthorized` on `/api/books` |
-| 3 | Student registration & duplicate check | PASS | Verified `201 Created` and `409 Conflict` on duplicate USN/email |
-| 4 | Multi-role login (Student, Librarian, Admin) | PASS | Verified `bcryptjs` password check (`401` on wrong password, `200` on valid) |
-| 5 | Role-based authorization | PASS | Verified Student receives `403` on `/api/admin/stats`; Admin receives `200` |
-| 6 | Book retrieval, creation, validation, shelf update | PASS | Verified `400` on invalid input, `201` on Admin create, `200` on shelf update |
-| 7 | Transactional issue & single-return consistency | PASS | Verified `availableCopies` decrements on issue, duplicate issue blocked (`409`), double return blocked (`409`), inventory restored |
-| 8 | Reservations create & cancel | PASS | Verified hold creation and cancellation |
-| 9 | Overdue fine calculation & partial/full payment | PASS | Verified ₹5/day calculation, partial payment balance, and full settlement |
-| 10 | Automated email reminders | PASS | Verified 1-day-before reminder logged in `email_reminders` and duplicate run skipped |
-| 11 | E-Book library & download permissions | PASS | Verified subject list and `403` when downloading read-only e-book |
+## 1. Backend Integration Test Coverage
 
-**Result**: 11/11 tests passing.
+Automated backend integration tests are defined in `backend/tests/api.test.ts`. Run them with:
 
-## 2. Build & TypeScript Verification
-- `cd backend && npm run build`: **PASS** (`tsc` exited with code 0)
-- `cd frontend && npm run build`: **PASS** (`tsc -b && vite build` exited with code 0)
-- Live backend server smoke test (`node dist/server.js` + `GET http://localhost:5000/api/health`): **PASS**
+```bash
+cd backend
+npm install
+npm test
+```
 
-## 3. Known Limitations & Environment Notes
-- **Database**: Local PostgreSQL (`psql`) is not installed on this machine, so backend tests ran against `pg-mem` (in-memory PostgreSQL engine). Connecting to a live PostgreSQL server (Neon/Supabase/Render/local Postgres) requires setting `DATABASE_URL` and `USE_IN_MEMORY_PG=false` in `backend/.env`.
-- **Email Delivery**: Verified in `EMAIL_TEST_MODE=true`. Live SMTP delivery requires configuring valid `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, and setting `EMAIL_TEST_MODE=false`.
-- **Deployment**: Not deployed to external Netlify/Render accounts from this session; configuration files and step-by-step deployment instructions are provided.
+The test file contains the following 11 test cases:
+
+| # | Test area | Coverage |
+|---|---|---|
+| 1 | Health check | Checks that `GET /api/health` returns a successful API response. |
+| 2 | Authentication protection | Checks that an unauthenticated request to a protected books route is rejected. |
+| 3 | Student registration | Checks successful registration and duplicate registration rejection. |
+| 4 | Login | Checks valid and invalid credentials for Student, Librarian, and Admin demo accounts configured by the test database. |
+| 5 | Role authorization | Checks that a Student cannot access an Admin-only endpoint and that an Admin can. |
+| 6 | Book catalogue and shelf | Checks book listing, input validation, book creation, and shelf-location update. |
+| 7 | Issue and return | Checks inventory updates, duplicate issue prevention, and prevention of double return. |
+| 8 | Reservations | Checks reservation creation, listing, and cancellation. |
+| 9 | Fine handling | Checks the ₹5/day overdue fine calculation and partial/full fine settlement operations. |
+| 10 | In-app notifications | Checks scheduled in-app reminders, duplicate prevention, role/user notification visibility, and read status updates. |
+| 11 | E-book permissions | Checks e-book listing and rejection of a download attempt for an e-book that does not allow downloads. |
+
+The test source is the authoritative description of the automated test cases. Run the commands above in the current checkout to obtain a fresh result; this document does not claim a new test run was performed while updating the documentation.
+
+## 2. Build Checks
+
+Run the backend TypeScript build:
+
+```bash
+cd backend
+npm install
+npm run build
+```
+
+Run the frontend production build:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+These commands are provided for repeatable verification. Execute them after code changes to confirm the current checkout builds successfully.
+
+## 3. Live Deployment Verification
+
+The project is deployed as follows:
+
+- Frontend: https://digilibrary0.netlify.app
+- Backend: https://digilibrary-api-rr3n.onrender.com
+- Health endpoint: https://digilibrary-api-rr3n.onrender.com/api/health
+
+After deployment, the project owner manually opened the website and confirmed that the application was working. The backend health endpoint was also checked and reported:
+- API status: `ok`
+- Database connected: `true`
+- Database mode: Neon PostgreSQL
+- Storage provider: S3
+
+These are deployment checks reported by the project owner; they are not part of the automated integration test suite.
+
+## 4. Environment and Scope Notes
+
+- Automated backend tests set `USE_IN_MEMORY_PG=true` and `EBOOK_STORAGE_PROVIDER=local` for their test environment. This is separate from the deployed configuration.
+- The deployed application uses Neon PostgreSQL for persistent application data.
+- E-book PDFs in the deployed environment use the configured S3-compatible object storage.
+- Notifications currently appear inside the application. The notification service schedules in-app reminders and alerts; the current deployed flow should not be described as sending email.
+- Fine payment operations in the application update the library fine records. Do not describe them as online payment-gateway processing unless a payment gateway is separately integrated and verified.
+- Keep production secrets and connection strings in deployment environment variables. Never commit real `.env` files, passwords, JWT secrets, or storage credentials.

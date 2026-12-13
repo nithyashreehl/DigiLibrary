@@ -251,3 +251,13 @@ Potential future enhancements include barcode or RFID support, richer analytics,
 
 **Repository:** https://github.com/nithyashreehl/DigiLibrary  
 **Live website:** https://digilibrary0.netlify.app
+
+## Project Team
+
+The following members are part of the DigiLibrary project team and have collaborator access to this repository:
+
+- [@nithyashreehl](https://github.com/nithyashreehl)
+- [@Laas2007](https://github.com/Laas2007)
+- [@niharikasingh850](https://github.com/niharikasingh850)
+- [@poojaacs25](https://github.com/poojaacs25)
+
